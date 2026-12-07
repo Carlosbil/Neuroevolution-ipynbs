@@ -225,7 +225,21 @@ Todos los ajustes del experimento se editan en `neuroevolution/config.py`. `test
 
 El selector `DEFAULT_DATASET = 'old_vowels'` activa `artifacts/old_vowels_dataset`, preparado por `old_vowels_dataset_por_persona.ipynb`. Incluye audios reales y generados de 0,48 s a 24 kHz: train tiene 8.609 audios, val 1.230 y test únicamente 60 reales. Se han quitado los 2.399 generados de las personas de test. Cada persona mantiene juntos sus reales y generados en cada partición y fold.
 
-Cambia `DEFAULT_INPUT_MODALITY` en ese archivo: `audio` es el perfil predeterminado, con ondas de 11.520 muestras y directorio `arrays_audio`. El perfil `spectrogram` usa entradas de 64 × 44 y `arrays`. Ambos perfiles tienen batch 256 y referencias conocidas habilitadas: copias 1D para audio y grafos 2D para espectrogramas. Los resultados van a `artifacts/test_old_vowels_<modalidad>`. `DEFAULT_DATASET = 'vowels_half'` permite volver al dataset de 3,5 s y a su directorio de resultados propio. Reinicia el kernel después de cambiar los selectores. Consulta [la guía del dataset old](docs/old_vowels_dataset.md).
+Cambia `DEFAULT_INPUT_MODALITY` en ese archivo: `audio` es el perfil predeterminado, con ondas de 11.520 muestras y directorio `arrays_audio`. El perfil `spectrogram` usa entradas de 64 × 44 y `arrays`. Ambos perfiles tienen batch 256 y referencias conocidas habilitadas: copias 1D para audio y grafos 2D para espectrogramas. `DEFAULT_DATASET = 'vowels_half'` permite volver al dataset de 3,5 s. Reinicia el kernel después de cambiar los selectores. Consulta [la guía del dataset old](docs/old_vowels_dataset.md).
+
+Selecciona `DEFAULT_OUTER_FOLD = 1` (valores 1–5) en `neuroevolution/config.py` para elegir el reparto externo **60 train / 20 val / 20 test**, estratificado por persona. El fold 1 conserva las 20 personas históricas de test; las cinco rotaciones llevan a cada persona a test exactamente una vez. Sus sintéticos se excluyen de ese fold y nunca se reasignan a train o val. El CV interno utiliza únicamente las 60 personas de train (48/12 por fold), manteniendo juntos todos los audios reales y sintéticos de cada persona.
+
+Para generar las rotaciones a partir de un dataset ya preparado:
+
+```powershell
+python -m scripts.prepare_outer_folds --dataset-root artifacts/old_vowels_dataset
+# Si se usa el perfil vowels_half:
+python -m scripts.prepare_outer_folds --dataset-root artifacts/vowels_dataset_half
+```
+
+Los datos activos se leen de `<dataset>/outer_folds/fold_<1..5>/`; los resultados van a `artifacts/test_<dataset>_<modalidad>_outer_<fold>_60_20_20/` para separar checkpoints de cada protocolo. La preparación histórica intermedia se conserva como referencia reproducible; la preparación de old y la última celda de los notebooks vowels generan después las cinco rotaciones activas.
+
+En el VPS se utiliza `./artifacts/old_vowels_dataset`. Si subes el dataset local completo, conserva también `outer_folds/recordings/`: el script reutiliza sus representaciones sintéticas y no necesita los WAV originales. Si faltan esas representaciones, busca las cuatro carpetas WAV primero en `./artifacts/old_data_do_not_use`, después en `./old_data_do_not_use` y finalmente en la ruta registrada. Las rutas de Windows del JSON no requieren edición manual. También se puede indicar `--source-root /ruta/a/los/originales`.
 
 | Ajuste | Valor inicial | Propósito |
 | --- | --- | --- |

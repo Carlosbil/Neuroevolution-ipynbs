@@ -87,7 +87,7 @@ def test_resume_relocates_dataset_and_best_checkpoint(tmp_path, foreign_path):
     previous, config = saved_evolution(tmp_path)
     progress = json.loads(Path(previous.progress_json_path).read_text())
     progress['best_checkpoint_path'] = foreign_path
-    progress['config_snapshot']['data_path'] = '/home/jovyan/v3/artifacts/old_vowels_dataset'
+    progress['config_snapshot']['data_path'] = '/home/jovyan/v3/artifacts/old_vowels_dataset/outer_folds/fold_1'
     Path(previous.progress_json_path).write_text(json.dumps(progress))
     local_checkpoint = tmp_path / 'best_model.pth'
     local_checkpoint.write_bytes(b'previous model weights')

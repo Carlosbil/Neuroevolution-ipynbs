@@ -25,7 +25,7 @@ def select_cropped_dataset(monkeypatch):
 def test_cropped_inputs_load_and_run_in_both_modalities(monkeypatch, tmp_path, modality, shape):
     monkeypatch.setattr(config_module, 'DEFAULT_INPUT_MODALITY', modality)
     config = get_default_config()
-    assert Path(config['data_path']).name == 'vowels_dataset_half'
+    assert Path(config['data_path']).parts[-3:] == ('vowels_dataset_half', 'outer_folds', 'fold_1')
     assert 'test_vowels_half_' in config['artifacts_dir']
     assert config['audio_duration_s'] == 3.5
     assert config['sequence_length'] == shape[-1]

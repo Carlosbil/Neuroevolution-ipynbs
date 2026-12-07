@@ -1,5 +1,41 @@
 # Dataset de audio real y BigVSAN por persona
 
+## Protocolo activo: 60/20/20 y cinco rotaciones externas
+
+Configura `DEFAULT_OUTER_FOLD = 1` (1–5) en `neuroevolution/config.py` y reinicia
+el kernel. Los datos activos se leen de
+`artifacts/old_vowels_dataset/outer_folds/fold_<n>/`. Cada rotación contiene
+60 personas de train, 20 de val y 20 de test, con clases equilibradas. El CV
+interno utiliza únicamente las 60 de train: 48 entrenan y 12 validan en cada
+fold interno. Val global y test quedan fuera del CV interno.
+
+El fold externo 1 conserva las 20 personas históricas de test y amplía val
+con 10 personas de train. Las cinco rotaciones reservan grupos disjuntos de
+test, de modo que las 100 personas pasan por test exactamente una vez.
+Todos los reales y sintéticos siguen a su persona. En cada rotación se
+excluyen todos los sintéticos de test; el test contiene solo 60 audios reales.
+Los sintéticos excluidos históricamente se recuperan de sus WAV originales
+solo para las rotaciones donde sus personas pertenecen a train o val.
+
+Para generar los cinco folds desde un dataset ya preparado:
+
+```powershell
+python -m scripts.prepare_outer_folds --dataset-root artifacts/old_vowels_dataset
+```
+
+La preparación completa de old también ejecuta este paso. Cada carpeta tiene
+CSV, arrays de ambas modalidades y `verification.json`, tras comprobar todas
+las filas de los arrays contra sus grabaciones individuales. Las rutas de los
+CSV son relativas y permiten trasladar el dataset completo entre máquinas.
+Los resultados y checkpoints de cada fold se guardan por separado en
+`artifacts/test_old_vowels_<modalidad>_outer_<n>_60_20_20/`.
+
+## Referencia histórica intermedia (70/10/20)
+
+Los recuentos y rutas sin `outer_folds` que se describen a continuación
+corresponden a la referencia histórica, conservada para reproducir el test
+original. La aplicación usa el protocolo activo anterior.
+
 El cuaderno `old_vowels_dataset_por_persona.ipynb` genera el dataset completo en
 `artifacts/old_vowels_dataset/`. La implementación compartida se encuentra en
 `scripts/prepare_old_vowels_dataset.py` y también se puede ejecutar desde la raíz:

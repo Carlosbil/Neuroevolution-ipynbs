@@ -212,10 +212,10 @@ def standalone_final_dataset(tmp_path, monkeypatch):
     dataset = tmp_path / 'dataset'
     arrays = dataset / 'arrays_audio'
     arrays.mkdir(parents=True)
-    for split, start, stop, repetitions in [('train', 0, 35, 2),
-                                           ('val', 35, 40, 1), ('test', 40, 50, 3)]:
+    for split, start, stop, repetitions in [('train', 0, 30, 2),
+                                           ('val', 30, 40, 1), ('test', 40, 50, 3)]:
         rows = [{'person_id': f'{label}_{person}', 'label_binary': label,
-                 'cv_fold': person // 7 if split == 'train' else -1,
+                 'cv_fold': person // 6 if split == 'train' else -1,
                  'origin': 'generated' if split == 'train' and repetition else 'real'}
                 for label in (0, 1) for person in range(start, stop)
                 for repetition in range(repetitions)]
@@ -253,11 +253,11 @@ def test_final_cell_runs_real_training_from_empty_kernel_and_saves_results(tmp_p
     assert result['n_runs'] == 5
     assert all(run['best_epoch'] == 1 for run in result['run_results'])
     assert result['protocol'] == 'repeated_global_person_held_out_test'
-    assert result['train_people'] == 70
-    assert result['validation_people'] == 10
+    assert result['train_people'] == 60
+    assert result['validation_people'] == 20
     assert result['test_people'] == 20
     assert result['evaluation_split'] == 'test'
-    assert len(namespace['final_train_loader'].dataset) == 140
+    assert len(namespace['final_train_loader'].dataset) == 120
     assert 'fold_results' not in result and 'ensemble_weights' not in result
     assert 'final_fold_loaders' not in namespace
     saved_path = tmp_path / 'old_vowels_final_test.json'
@@ -320,7 +320,7 @@ def test_final_cell_trains_five_times_without_importing_cv_backend(tmp_path, mon
         exec(''.join(notebook()['cells'][19]['source']), namespace)
     finally:
         torch.set_num_threads(previous_threads)
-    assert calls == [(140, 10, 60)] * 5
+    assert calls == [(120, 20, 60)] * 5
     result = namespace['final_test_results']
     assert namespace['best_genome']['id'] == genome['id']
     assert result['protocol'] == 'repeated_global_person_held_out_test'

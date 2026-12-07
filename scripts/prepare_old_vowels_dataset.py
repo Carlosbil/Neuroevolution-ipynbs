@@ -14,6 +14,10 @@ from pathlib import Path
 import re
 import shutil
 import wave
+import sys
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import numpy as np
 import pandas as pd
@@ -119,7 +123,9 @@ def assign_reference_splits(manifest: pd.DataFrame, reference_csv: Path) -> tupl
     require(set(people.person_id) == set(manifest.person_id),
             "Source people differ from the vowels_dataset reference")
     require(set(people.split) == {"train", "val", "test"}, "Unexpected reference splits")
-    expected_counts = {"train": 35, "val": 5, "test": 10}
+    train_count = int(people.split.eq('train').sum()) // 2
+    require(train_count in (30, 35), 'Reference must use 60/20/20 or historical 70/10/20')
+    expected_counts = {"train": train_count, "val": 40 - train_count, "test": 10}
     for split, count in expected_counts.items():
         rows = people.loc[people.split.eq(split)]
         require(rows.label.value_counts().to_dict() == {"Control": count, "Patologicas": count},
@@ -131,7 +137,8 @@ def assign_reference_splits(manifest: pd.DataFrame, reference_csv: Path) -> tupl
             "Invalid reference CV folds")
     for fold in range(N_FOLDS):
         require(train.loc[train.cv_fold.eq(fold), "label"].value_counts().to_dict()
-                == {"Control": 7, "Patologicas": 7}, f"Unbalanced reference fold {fold}")
+                == {"Control": train_count // N_FOLDS, "Patologicas": train_count // N_FOLDS},
+                f"Unbalanced reference fold {fold}")
     joined = manifest.merge(people, on=["person_id", "label", "label_binary"],
                             how="left", validate="many_to_one", sort=False)
     require(joined.split.notna().all(), "Reference labels differ from source labels")
@@ -345,10 +352,14 @@ def verify_output(output_root: Path) -> dict:
     return result
 
 
-def prepare(source_root: Path = PROJECT_ROOT / "old_data_do_not_use",
+def prepare(source_root: Path = None,
             output_root: Path = PROJECT_ROOT / "artifacts" / "old_vowels_dataset",
             reference_csv: Path = PROJECT_ROOT / "artifacts" / "vowels_dataset" / "people.csv") -> dict:
-    source_root, output_root, reference_csv = map(Path, (source_root, output_root, reference_csv))
+    output_root, reference_csv = map(Path, (output_root, reference_csv))
+    if source_root is None:
+        from scripts.prepare_outer_folds import resolve_source_root
+        source_root = resolve_source_root(output_root.resolve())
+    source_root = Path(source_root)
     require(not output_root.resolve().is_relative_to(source_root.resolve()), "Output must be outside source")
     require(output_root.resolve() != reference_csv.parent.resolve(), "Output must not overwrite reference dataset")
     manifest, audit = inventory(source_root)
@@ -368,7 +379,8 @@ def prepare(source_root: Path = PROJECT_ROOT / "old_data_do_not_use",
         "feature_id": FEATURE_ID, "source_root": str(source_root.resolve()),
         "reference_people_csv": str(reference_csv.resolve()),
         "reference_sha256": hashlib.sha256(reference_csv.read_bytes()).hexdigest(),
-        "seed": 42, "train_fraction": 0.7, "validation_fraction": 0.1, "test_fraction": 0.2,
+        "seed": 42, "train_fraction": float(people.split.eq('train').mean()),
+        "validation_fraction": float(people.split.eq('val').mean()), "test_fraction": 0.2,
         "num_folds": N_FOLDS, "assignment": "exact person/split/cv_fold copied from reference",
         "sample_rate_hz": SAMPLE_RATE, "duration_s": N_SAMPLES / SAMPLE_RATE,
         "source_folders": SOURCE_FOLDERS,
@@ -393,13 +405,16 @@ def prepare(source_root: Path = PROJECT_ROOT / "old_data_do_not_use",
     for name, value in (("feature_config.json", feature_config), ("audio_config.json", audio_config)):
         (output_root / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
     result = verify_output(output_root)
+    from scripts.prepare_outer_folds import prepare_outer_folds
+    prepare_outer_folds(output_root)
     print(json.dumps(result, indent=2), flush=True)
     return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-root", type=Path, default=PROJECT_ROOT / "old_data_do_not_use")
+    parser.add_argument("--source-root", type=Path,
+                        help="Original WAV directory; auto-detects ./artifacts/old_data_do_not_use first")
     parser.add_argument("--output-root", type=Path, default=PROJECT_ROOT / "artifacts" / "old_vowels_dataset")
     parser.add_argument("--reference-people", type=Path, default=PROJECT_ROOT / "artifacts" / "vowels_dataset" / "people.csv")
     parser.add_argument("--verify-only", action="store_true")

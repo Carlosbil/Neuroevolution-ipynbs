@@ -224,7 +224,8 @@ class HybridNeuroevolution:
                 raise ValueError('Legacy progress has no configuration snapshot; set resume_evolution=False to start a clean experiment')
             training_keys = ('input_modality', 'num_channels', 'num_frequency_bins', 'sequence_length',
                              'num_classes', 'batch_size', 'num_epochs', 'epoch_patience',
-                             'seed', 'num_folds', 'fitness_metric', 'fold_selection_metric',
+                             'seed', 'num_folds', 'outer_fold', 'data_split_protocol',
+                             'fitness_metric', 'fold_selection_metric',
                              'improvement_threshold', 'metric_improvement_threshold',
                              'validation_frequency_epochs', 'max_batches_per_epoch',
                              'pre_fc_pool_shape', 'pre_fc_pool_length', 'conv_dropout_rate',

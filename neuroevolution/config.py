@@ -6,6 +6,7 @@ Provides default CONFIG dictionary and validation functions.
 
 import os
 import copy
+import json
 from pathlib import Path
 import numpy as np
 import torch.nn as nn
@@ -34,6 +35,12 @@ VOWELS_INPUTS = {
 # All experiment choices live here. Change this value to switch input profiles.
 DEFAULT_INPUT_MODALITY = 'audio'
 DEFAULT_DATASET = 'old_vowels'  # 'old_vowels' or 'vowels_half'
+# External subject split (1..5), independent of the five internal CV folds.
+# Fold 1 preserves the historical 20 held-out test subjects.
+DEFAULT_OUTER_FOLD = 1
+# Intermediate preparation reference only: keeps the historical subjects stable.
+# Active experiments always read the generated 60/20/20 external folds below.
+REFERENCE_SPLIT_FRACTIONS = (0.70, 0.10, 0.20)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_ARCHITECTURE_IDS = (
     'lenet5', 'resnet18', 'mobilenet_v2', 'efficientnet_b0', 'alexnet',
@@ -55,7 +62,7 @@ REFERENCE_ARCHITECTURE_IDS = (
 
 VOWELS_DATASET_CONFIG = {
     'seed': 42,
-    'train_fraction': 0.70, 'validation_fraction': 0.10, 'test_fraction': 0.20,
+    'train_fraction': 0.60, 'validation_fraction': 0.20, 'test_fraction': 0.20,
     'num_folds': 5, 'duration_quantile': 0.95,
     'source_root': os.fspath(PROJECT_ROOT / 'new_data' / 'vowels'),
     'output_root': os.fspath(PROJECT_ROOT / 'artifacts' / 'vowels_dataset'),
@@ -113,12 +120,24 @@ def configure_vowels_input(config: dict, dataset_root: str = None) -> dict:
     dataset_root = os.fspath(dataset_root or config['data_path'])
     if Path(dataset_root).resolve() != Path(config['data_path']).resolve():
         raise ValueError('Set data_path in config.py; the notebook cannot replace it')
+    if 'outer_folds' in Path(dataset_root).parts:
+        marker = Path(dataset_root) / 'dataset_config.json'
+        verification = Path(dataset_root) / 'verification.json'
+        if not marker.is_file() or not verification.is_file():
+            raise FileNotFoundError(f'External fold is incomplete; run python -m scripts.prepare_outer_folds: {dataset_root}')
+        protocol = json.loads(marker.read_text())
+        if protocol.get('outer_fold') != config.get('outer_fold', DEFAULT_OUTER_FOLD):
+            raise ValueError('outer_fold does not match the prepared data_path')
+        if not json.loads(verification.read_text()).get('verified'):
+            raise ValueError('External fold has not passed dataset verification')
     array_directory = config['fold_files_subdirectory']
     dataset_id = config.get('dataset_id', 'vowels')
     first_fold = os.path.join(dataset_root, array_directory, f'X_train_{dataset_id}_fold_1.npy')
     if not os.path.isfile(first_fold):
         notebook = config.get('dataset_preparation_notebook', DATASET_CONFIGS[DEFAULT_DATASET]['preparation_notebook'])
-        raise FileNotFoundError(f"Run {notebook} first: {first_fold}")
+        raise FileNotFoundError(
+            f"Run {notebook} first, then python -m scripts.prepare_outer_folds "
+            f"--dataset-root {DATASET_CONFIGS[DEFAULT_DATASET]['output_root']}: {first_fold}")
     shape = np.load(first_fold, mmap_mode='r').shape
     if len(shape) != 3 or shape[0] < 1:
         raise ValueError(f"Unexpected vowels fold shape: {shape}")
@@ -295,7 +314,7 @@ def get_default_config(info_path: str = None) -> dict:
         Dictionary with all configuration parameters
     """
     if info_path is None:
-        info_path = os.fspath(PROJECT_ROOT / 'artifacts' / f'test_{DEFAULT_DATASET}_{DEFAULT_INPUT_MODALITY}')
+        info_path = os.fspath(PROJECT_ROOT / 'artifacts' / f'test_{DEFAULT_DATASET}_{DEFAULT_INPUT_MODALITY}_outer_{DEFAULT_OUTER_FOLD}_60_20_20')
     
     modality = DEFAULT_INPUT_MODALITY
     profile = VOWELS_INPUTS[modality]
@@ -534,7 +553,9 @@ def get_default_config(info_path: str = None) -> dict:
         'dataset_id': dataset_config['feature_id'],
         'fold_id': 'N',
         'num_folds': dataset_config['num_folds'],
-        'data_path': dataset_config['output_root'],
+        'outer_fold': DEFAULT_OUTER_FOLD,
+        'data_split_protocol': 'subject_60_20_20',
+        'data_path': os.fspath(Path(dataset_config['output_root']) / 'outer_folds' / f'fold_{DEFAULT_OUTER_FOLD}'),
         'fold_files_subdirectory': profile['array_directory'],
         'normalization': {'mean': (0.0,), 'std': (1.0,)}
     }
@@ -550,6 +571,9 @@ def validate_config(config: dict) -> None:
     Raises:
         ValueError: If configuration is invalid
     """
+    outer_fold = config.get('outer_fold', DEFAULT_OUTER_FOLD)
+    if isinstance(outer_fold, bool) or not isinstance(outer_fold, int) or not 1 <= outer_fold <= 5:
+        raise ValueError('outer_fold must be an integer from 1 to 5')
     if config.get('reference_injection_schedule') is not None:
         _validate_reference_injection_schedule(config['reference_injection_schedule'])
     for key in ('species_elite_fraction', 'random_immigrant_fraction', 'reference_injection_fraction', 'species_survival_rate'):
@@ -834,7 +858,7 @@ def get_winner_replay_config() -> dict:
     config = get_default_config()
     output = os.fspath(
         PROJECT_ROOT / 'artifacts' /
-        f'winner_68e15b97_{DEFAULT_DATASET}_{DEFAULT_INPUT_MODALITY}_genome_activations'
+        f'winner_68e15b97_{DEFAULT_DATASET}_{DEFAULT_INPUT_MODALITY}_outer_{DEFAULT_OUTER_FOLD}_60_20_20_genome_activations'
     )
     config.update({
         'winner_progress_path': 'C:/Users/carlo/Downloads/evolution_progress.json',

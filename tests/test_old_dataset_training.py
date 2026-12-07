@@ -28,7 +28,7 @@ def test_old_profile_and_forward_pass(monkeypatch, tmp_path, modality, shape, di
     monkeypatch.setattr(config_module, 'DEFAULT_INPUT_MODALITY', modality)
     config = get_default_config()
     validate_config(config)
-    assert Path(config['data_path']).name == 'old_vowels_dataset'
+    assert Path(config['data_path']).parts[-3:] == ('old_vowels_dataset', 'outer_folds', 'fold_1')
     assert config['audio_sample_rate_hz'] == 24000 and config['audio_duration_s'] == 0.48
     assert config['audio_trim_left_s'] == config['audio_trim_right_s'] == 0
     assert config['sequence_length'] == shape[-1]
@@ -88,11 +88,11 @@ def test_notebook_loads_variable_fold_sizes_and_real_only_global_test(tmp_path):
     records = []
     for label in ('Control', 'Patologicas'):
         for number in range(50):
-            split = 'train' if number < 35 else 'val' if number < 40 else 'test'
+            split = 'train' if number < 30 else 'val' if number < 40 else 'test'
             for repetition in range(3 if split == 'test' else 2):
                 records.append({'person_id': f'{label}_{number:04d}', 'label': label,
                                 'label_binary': int(label == 'Patologicas'), 'split': split,
-                                'cv_fold': number // 7 if split == 'train' else -1,
+                                'cv_fold': number // 6 if split == 'train' else -1,
                                 'origin': 'real' if split == 'test' or repetition == 0 else 'generated'})
     manifest = pd.DataFrame(records)
     def write(rows, name, split, suffix=''):
@@ -115,8 +115,8 @@ def test_notebook_loads_variable_fold_sizes_and_real_only_global_test(tmp_path):
     # Only load final data; never launch architecture search or final training in a unit test.
     source = ''.join(notebook['cells'][19]['source']).split('N_FINAL_RUNS =')[0]
     exec(source, namespace)
-    assert len(namespace['final_train_loader'].dataset) == 140
-    assert len(namespace['final_val_loader'].dataset) == 20
+    assert len(namespace['final_train_loader'].dataset) == 120
+    assert len(namespace['final_val_loader'].dataset) == 40
     assert len(namespace['final_test_loader'].dataset) == 60
 
 
